@@ -673,8 +673,12 @@
       requestAnimationFrame(() => mbEl.classList.add('on'));
     },
     // 长椅上的信用默认的那句；别处的信可以传进自己的内容
+    // 中文的信用毛笔字体，按空格分行
     letter(text) {
-      letterP.textContent = text || letterDefault;
+      text = text || letterDefault;
+      const zh = /[\u4e00-\u9fff]/.test(text);
+      letterEl.classList.toggle('zh', zh);
+      letterP.textContent = zh ? text.split(/\s+/).join('\n') : text;
       letterEl.hidden = false;
       G.Player.enabled = false;
       G.Player.jx = G.Player.jy = 0;

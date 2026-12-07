@@ -6,8 +6,8 @@
 (function () {
   'use strict';
   const X = { on: false, amt: 0 };
-  // 信的内容（之后换成正式的那一封）
-  X.LETTER = 'Merry Christmas';
+  // 礼物里那封信的内容
+  X.LETTER = '好好吃饭 好好睡觉 前路会明朗的';
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const PI = Math.PI;
   const TREE = (X.TREE = { x: 4.6, z: 7.6 });

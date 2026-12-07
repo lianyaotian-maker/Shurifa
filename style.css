@@ -552,6 +552,19 @@ body.moon #datebar, body.moon #dn { visibility: hidden; }
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
   text-wrap: balance;
 }
+/* 中文的信：马善政毛笔楷书（只含这封信用到的字），一句一行 */
+@font-face {
+  font-family: "Ma Shan Zheng Letter";
+  src: url("fonts/MaShanZheng-letter.woff2") format("woff2");
+  font-display: swap;
+}
+#letter.zh p {
+  font-family: "Ma Shan Zheng Letter", "Kaiti SC", "STKaiti", "KaiTi", serif;
+  font-size: clamp(30px, 8.5vh, 44px);
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+  white-space: pre-line;
+}
 #letterClose {
   display: block;
   margin: 14px 0 0 auto;
