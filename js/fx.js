@@ -72,7 +72,7 @@
     const mul = o.mul;
     FX.petals.material.uniforms.uAmount.value = Math.max(S.petals, o.bday * 0.7) * mul;
     FX.leaves.material.uniforms.uAmount.value = S.leaves * mul;
-    FX.snow.material.uniforms.uAmount.value = S.snowfall * mul;
+    FX.snow.material.uniforms.uAmount.value = Math.min(1, S.snowfall * (1 + 0.45 * (o.xmas || 0))) * mul; // 圣诞节雪下得大一点
     FX.flies.material.uniforms.uAmount.value = Math.max(S.ffly, o.bday * 0.25) * mul;
     FX.motes.material.uniforms.uAmount.value = Math.max(o.hint * 0.5, o.bday * 0.85);
     FX.lanterns.material.uniforms.uAmount.value = o.bday;

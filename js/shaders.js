@@ -42,11 +42,11 @@ float windWave(vec2 p){
 float shadowAt(vec4 f){ return max(f.b, f.a * uFoliage); }
 // 萤火虫的光照亮身边一小片（黄绿色）
 vec3 lanternAt(vec3 p){ vec3 d = p - uLantern.xyz; return vec3(0.78, 1.0, 0.5) * (uLantern.w / (1.0 + dot(d, d) * 0.4)); }
-// 被踩倒的草：鸡柳和你脚下各一小圈（xy 位置、z 半径、w 程度）
-uniform vec4 uPress[2];
+// 被踩倒的草：鸡柳和你脚下各一小圈，圣诞节再加圣诞树下一大圈（xy 位置、z 半径、w 程度）
+uniform vec4 uPress[3];
 vec3 pressAt(vec2 p){
   vec3 r = vec3(0.0);
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < 3; i++) {
     vec2 dv = p - uPress[i].xy;
     float dl = length(dv);
     float k = (1.0 - smoothstep(uPress[i].z * 0.35, uPress[i].z, dl)) * uPress[i].w;

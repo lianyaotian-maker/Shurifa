@@ -123,6 +123,31 @@
     hat.visible = false;
     head.add(hat);
     part.hat = hat;
+    // 圣诞节：一对驯鹿角（带小分叉，角根系着红丝带和小金铃）+ 亮亮的红鼻子
+    const antlers = new THREE.Group();
+    const horn = mat(0x8a5a36, 0.22), ribbon = mat(0xc41c2a, 0.3), gold = mat(0xf2c64e, 0.4);
+    const branch = (pts, r) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]))), 10, r, 6, false), horn);
+    for (const sx of [-1, 1]) {
+      const an = new THREE.Group();
+      an.position.set(sx * 0.045, 0.085, -0.01);
+      an.add(branch([[0, 0, 0], [sx * 0.02, 0.05, -0.005], [sx * 0.05, 0.1, 0], [sx * 0.065, 0.135, 0.012]], 0.0075));
+      an.add(branch([[sx * 0.018, 0.045, -0.004], [sx * 0.002, 0.075, 0.012], [-sx * 0.004, 0.092, 0.022]], 0.0055));
+      an.add(branch([[sx * 0.045, 0.095, 0], [sx * 0.07, 0.11, -0.008], [sx * 0.088, 0.118, -0.01]], 0.005));
+      const tip = sphere(horn, 0.0075, 1, 1, 1, sx * 0.065, 0.135, 0.012, an);
+      tip.scale.setScalar(1);
+      const rb = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0045, 6, 12), ribbon);
+      rb.rotation.x = Math.PI / 2;
+      rb.position.y = 0.012;
+      an.add(rb);
+      sphere(gold, 0.007, 1, 1, 1, sx * 0.012, 0.004, 0.008, an);
+      antlers.add(an);
+    }
+    antlers.visible = false;
+    head.add(antlers);
+    part.antlers = antlers;
+    const rnose = sphere(mat(0xe0202c, 0.55), 0.017, 1.15, 0.9, 0.9, 0, -0.014, 0.108, head);
+    rnose.visible = false;
+    part.rnose = rnose;
     // 四条腿（白手套）
     part.legs = [];
     for (const l of [[-0.06, 0.12], [0.06, 0.12], [-0.065, -0.12], [0.065, -0.12]]) {
@@ -501,6 +526,9 @@
     part.scarf.visible = ctx.snow > 0.45;
     for (const c of part.collar) c.visible = !part.scarf.visible;
     part.hat.visible = ctx.bday > 0.5;
+    const xm = (ctx.xmas || 0) > 0.5;
+    part.antlers.visible = part.rnose.visible = xm;
+    if (xm) part.antlers.scale.setScalar(Math.min(1, ((ctx.xmas || 0) - 0.5) * 2.4) * 1.2);
     if (part.hat.visible) part.hat.scale.setScalar(Math.min(1, (ctx.bday - 0.5) * 2.4) * 1.55);
     if (C.sleepy > 0) C.sleepy -= dt;
     // 夜里眼睛会反光（像真猫一样发出黄绿色的光）

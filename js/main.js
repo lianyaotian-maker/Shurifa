@@ -84,6 +84,7 @@
   G.Moon.build(scene, { hemi, sun, fill }, camera);
   G.Fireflies.build(scene, G.Moon.earthBoard);
   G.Gallery.build(scene);
+  G.Xmas.build(scene);
   G.Player.init(camera, renderer.domElement, { joyBase: $('joy'), joyKnob: $('knob') });
 
   function setQuality(q) {
@@ -270,8 +271,46 @@
     if (B.on) U.uBdayRadius.value = (clock - B.start) * 20;
     const dd = Math.abs(SEA.diff(targetDay, SPECIAL));
     const hint = special ? 0 : G.clamp((6.5 - dd) / 5.5, 0, 1);
-    thumb.style.setProperty('--glow', Math.max(hint * 0.75, B.amt).toFixed(3));
+    thumb.style.setProperty('--glow', Math.max(hint * 0.75, B.amt, XM ? XM.amt : 0).toFixed(3));
     return hint;
+  }
+
+  /* ---------- 12 月 25 日 ----------
+     正好在这一天打开：一进来就是圣诞小屋，几秒后天慢慢黑下来，彩灯一盏盏亮起；
+     平时把日期条拨到这一天，也会出现（不会自动天黑） */
+  const XMAS = SEA.XMAS;
+  const XM = { on: false, amt: 0, hold: 0, real: targetDay === XMAS, nightDone: false, startAt: -1 };
+  if (XM.real) {
+    XM.on = true;
+    XM.amt = 1;
+    document.body.classList.add('xmas');
+    document.querySelector('#start h1').textContent = '圣诞小屋';
+    document.querySelector('#start .sub').textContent = '下雪的夜里，草原上的小木屋挂满了彩灯。';
+    document.title = '圣诞小屋';
+  }
+  function updateXmas(dt) {
+    const is = targetDay === XMAS;
+    XM.hold = is ? XM.hold + dt : 0;
+    if (!XM.on && is && XM.hold > 0.25) {
+      XM.on = true;
+      celebrate();
+      G.Audio.sfx('magic');
+      toast('圣诞快乐！');
+    }
+    if (XM.on && !is) XM.on = false;
+    XM.amt += ((XM.on ? 1 : 0) - XM.amt) * Math.min(1, dt * (XM.on ? 0.9 : 1.4));
+    if (XM.amt < 0.002) XM.amt = 0;
+    G.Xmas.on = XM.on;
+    G.Xmas.amt = XM.amt;
+    // 当天打开：走进草原 5 秒后天黑下来
+    if (XM.real && XM.on && XM.startAt >= 0 && !XM.nightDone && clock - XM.startAt > 5) {
+      XM.nightDone = true;
+      if (G.Night.target < 0.5) {
+        G.Night.target = 1;
+        syncDn();
+        toast('圣诞快乐！天黑了，彩灯都亮起来了');
+      }
+    }
   }
 
   /* ---------- 点一点 ---------- */
@@ -329,6 +368,7 @@
   function mbRender(err) {
     const np = G.Audio.nowPlaying(), items = [];
     if (B.on) items.push({ idx: -1, name: '生日快乐', note: '离得越远越小声' });
+    if (XM.on) items.push({ idx: -2, name: '铃儿响叮当', note: '离得越远越小声' });
     G.Audio.songs.forEach((s, i) => items.push({ idx: i, name: s.name, note: mbSaved.has(i) ? '已存在手机里 · 点开就放' : '全草原都听得到' }));
     mbList.innerHTML = '';
     for (const it of items) {
@@ -340,7 +380,8 @@
       b.children[2].textContent = on && np.loading ? (np.progress > 0 && np.progress < 1 ? '下载中 ' + Math.round(np.progress * 100) + '%（下好就放）' : '准备中…') : it.note;
       b.addEventListener('click', () => {
         G.Audio.init();
-        if (it.idx < 0) G.Audio.playBirthday();
+        if (it.idx === -1) G.Audio.playBirthday();
+        else if (it.idx === -2) G.Audio.playTune('jingle', -2);
         else G.Audio.playSong(it.idx);
         G.Audio.sfx('tick', 0.6);
       });
@@ -622,6 +663,8 @@
       if (!G.Audio.songs.length) await G.Audio.loadSongList();
       // 5.21 那天：没在放歌时，默认放生日歌
       if (B.on && !G.Audio.nowPlaying()) G.Audio.playBirthday();
+      // 圣诞节：默认放《铃儿响叮当》
+      if (XM.on && !G.Audio.nowPlaying()) G.Audio.playTune('jingle', -2);
       mbEl.hidden = false;
       G.Player.enabled = false;
       G.Player.jx = G.Player.jy = 0;
@@ -754,6 +797,7 @@
     setTimeout(() => { $('start').hidden = true; }, 900);
     G.Player.enabled = true;
     G.Audio.init(); // 声音必须在点击之后才能启动
+    XM.startAt = clock;
     $('hud').classList.add('on');
     $('hint').classList.add('on');
     const hideHint = () => $('hint').classList.remove('on');
@@ -826,6 +870,7 @@
     lastS = S;
     applySeason(S);
     const hint = updateBirthday(dt);
+    updateXmas(dt);
     U.uGrassH.value *= 1 - 0.3 * B.amt; // 那一天草矮一点，让花海露出来
 
     if (!started) G.Player.yaw += Math.sin(clock * 0.25) * 0.00025; // 开场时镜头轻轻晃动
@@ -834,13 +879,14 @@
     G.Moon.update(dt, clock, G.Player);
     G.Fireflies.update(dt, clock, G.Player);
     G.Gallery.update(dt, clock, G.Player);
+    G.Xmas.update(dt, clock, G.Player);
     G.Nature.update(camera);
     G.House.update(dt, G.Player, U.uSnow.value, G.Cat);
     G.Interior.update(dt, clock, B.amt, B.on || B.amt > 0.5);
     updateBump(dt);
-    G.FX.update(S, { mul: QUAL[quality].mul, bday: B.amt, hint: hint, lanternT: clock - B.lantern });
+    G.FX.update(S, { mul: QUAL[quality].mul, bday: B.amt, hint: hint, lanternT: clock - B.lantern, xmas: XM.amt });
     G.Party.update(dt, clock, { amt: B.amt, pT: clock - B.start, fwT: clock - B.fw });
-    const ctx = { snow: U.uSnow.value, gH: G.Moon.on ? 0 : S.gH, bday: B.amt, pT: clock - B.start };
+    const ctx = { snow: U.uSnow.value, gH: G.Moon.on ? 0 : S.gH, bday: B.amt, xmas: XM.amt, pT: clock - B.start };
     G.Things.update(dt, clock, ctx);
     G.Cat.update(dt, clock, ctx);
     G.Life.update(S, B.amt);
@@ -863,6 +909,7 @@
     const cs = G.Cat.state;
     U.uPress.value[0].set(G.Cat.x, G.Cat.z, 0.62, cs === 'walk' ? 0.55 : 0.92);
     U.uPress.value[1].set(G.Player.x, G.Player.z, 0.55, G.Player.seat ? 0 : 0.65);
+    U.uPress.value[2].set(G.Xmas.TREE.x, G.Xmas.TREE.z + 0.4, 2.6, XM.amt);
 
     // 走进屋：面从天花板哗啦啦掉下来
     const inside = G.Player.inHouse(G.Player.x, G.Player.z) && G.Player.z < 2.2;

@@ -10,6 +10,7 @@
   }
   const SUB = ['隆冬', '冬末', '初春', '仲春', '暮春', '初夏', '盛夏', '夏末', '初秋', '金秋', '深秋', '初冬'];
   const SPECIAL = MONTH_START[4] + 21 - 1; // 一年中的第 140 天
+  const XMAS = MONTH_START[11] + 25 - 1; // 12 月 25 日，第 358 天
 
   const wrap = (i) => ((i % 365) + 365) % 365;
   function dayFromDate(date) {
@@ -123,5 +124,5 @@
     return d;
   }
 
-  G.Season = { dayFromDate, dateOfDay, label, sample, diff, SPECIAL, MONTH_START };
+  G.Season = { dayFromDate, dateOfDay, label, sample, diff, SPECIAL, XMAS, MONTH_START };
 })();

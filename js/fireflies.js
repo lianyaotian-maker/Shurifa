@@ -1,9 +1,12 @@
 /* 草原小屋 · 萤火虫：一进草原，身边就有一群萤火虫，一路跟着你（去月亮上也跟着），夜里把身边的草地照亮。
    进屋的时候它们在门外等你。
-   每次打开网页，第一次天黑时，它们会飞上夜空，在你面前拼出一行大大的「zjl happy」，停一会儿再落回你身边 */
+   每次打开网页，第一次天黑时，它们会飞上夜空，在你面前拼出一行大大的「zjl happy」，停一会儿再落回你身边。
+   圣诞节那天：萤火虫多到 140 只、变成金色，拼的是两行「merry / christmas」 */
 (function () {
   'use strict';
-  const F = { n: 80, state: 'free', shown: false, wait: 0, hintT: -1 };
+  // n 只萤火虫都建好；平时只放出前 80 只，圣诞节全部放出来
+  const F = { n: 140, base: 80, act: 80, state: 'free', shown: false, wait: 0, hintT: -1 };
+  const xmasOn = () => !!(G.Xmas && G.Xmas.on);
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const tmp = v3(0, 0, 0), cen = v3(0, 0, 0);
 
@@ -26,23 +29,37 @@
     h: { w: 0.44, s: [{ pts: [[0, 1], [0, 0]] }, { pts: [[0, 0.36]].concat(arc(0.22, 0.33, 0.22, 0.22, PI * 0.92, 0, 8)).concat([[0.44, 0]]) }] },
     a: { w: 0.44, s: [bowl(0.21), { pts: [[0.44, 0.55], [0.44, 0]] }] },
     p: { w: 0.44, s: [{ pts: [[0.02, 0.55], [0.02, -0.42]] }, bowl(0.23)] },
-    y: { w: 0.44, s: [{ pts: [[0, 0.55], [0.22, 0.04]] }, { pts: [[0.44, 0.55], [0.18, -0.3], [0.1, -0.4], [0, -0.42]] }] }
+    y: { w: 0.44, s: [{ pts: [[0, 0.55], [0.22, 0.04]] }, { pts: [[0.44, 0.55], [0.18, -0.3], [0.1, -0.4], [0, -0.42]] }] },
+    m: { w: 0.62, s: [{ pts: [[0, 0.55], [0, 0]] }, { pts: [[0, 0.38]].concat(arc(0.155, 0.39, 0.155, 0.16, PI * 0.95, 0, 6)).concat([[0.31, 0]]) }, { pts: [[0.31, 0.38]].concat(arc(0.465, 0.39, 0.155, 0.16, PI * 0.95, 0, 6)).concat([[0.62, 0]]) }] },
+    e: { w: 0.44, s: [{ pts: [[0.0, 0.275]].concat(arc(0.22, 0.275, 0.22, 0.275, 0, PI * 1.78, 20)) }] },
+    r: { w: 0.3, s: [{ pts: [[0, 0.55], [0, 0]] }, { pts: [[0, 0.3]].concat(arc(0.2, 0.33, 0.2, 0.2, PI * 0.9, PI * 0.35, 5)) }] },
+    c: { w: 0.4, s: [{ pts: arc(0.22, 0.275, 0.21, 0.275, PI * 0.22, PI * 1.78, 16) }] },
+    i: { w: 0.1, s: [{ pts: [[0.05, 0.55], [0.05, 0]] }, { pts: [[0.05, 0.8]], dot: true }] },
+    s: { w: 0.38, s: [{ pts: [[0.36, 0.48], [0.28, 0.54], [0.16, 0.55], [0.05, 0.5], [0.03, 0.41], [0.1, 0.32], [0.28, 0.25], [0.36, 0.15], [0.33, 0.05], [0.2, 0], [0.08, 0.01], [0, 0.07]] }] },
+    t: { w: 0.3, s: [{ pts: [[0.1, 0.85], [0.1, 0.08], [0.15, 0.01], [0.27, 0]] }, { pts: [[0, 0.55], [0.28, 0.55]] }] }
   };
   const plen = (p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
-  // 把一行字的笔画按长度平均撒上 n 个点，坐标单位是“字高”；同时给出同一笔画上相邻两点的连线
+  // 把字（可以用 \n 分成几行，每行居中）的笔画按长度平均撒上 n 个点，坐标单位是“字高”；同时给出同一笔画上相邻两点的连线
   function textPoints(text, n) {
     const strokes = [];
-    let x = 0;
-    for (const ch of text) {
-      if (ch === ' ') {
-        x += 0.36;
-        continue;
+    const rows = text.split('\n');
+    rows.forEach((row, ri) => {
+      const base = (rows.length - 1 - ri) * 1.55; // 上面一行的基线更高
+      const line = [];
+      let x = 0;
+      for (const ch of row) {
+        if (ch === ' ') {
+          x += 0.36;
+          continue;
+        }
+        const g = GLYPH[ch];
+        for (const s of g.s) line.push({ pts: s.pts.map((q) => [q[0] + x, q[1] + base]), closed: !!s.closed, dot: !!s.dot });
+        x += g.w + 0.2;
       }
-      const g = GLYPH[ch];
-      for (const s of g.s) strokes.push({ pts: s.pts.map((q) => [q[0] + x, q[1]]), closed: !!s.closed, dot: !!s.dot });
-      x += g.w + 0.2;
-    }
-    const width = x - 0.2;
+      const half = (x - 0.2) / 2;
+      for (const s of line) for (const q of s.pts) q[0] -= half;
+      strokes.push(...line);
+    });
     const lines = strokes.filter((s) => !s.dot), lens = lines.map((s) => plen(s.pts));
     const dots = strokes.length - lines.length, total = lens.reduce((a, b) => a + b, 0);
     const minOf = (i) => (lines[i].closed ? 4 : 2);
@@ -89,10 +106,7 @@
       y0 = Math.min(y0, q[1]);
       y1 = Math.max(y1, q[1]);
     }
-    for (const q of out) {
-      q[0] -= width / 2;
-      q[1] -= (y0 + y1) / 2;
-    }
+    for (const q of out) q[1] -= (y0 + y1) / 2;
     return { pts: out.slice(0, n), segs: segs.filter((q) => q[0] < n && q[1] < n) };
   }
   F.textPoints = textPoints;
@@ -124,7 +138,7 @@
     geo.setAttribute('aS', new THREE.BufferAttribute(F.size, 1));
     geo.setAttribute('aT', new THREE.BufferAttribute(tint, 1));
     F.pts = new THREE.Points(geo, new THREE.ShaderMaterial({
-      uniforms: { uPx: G.U.uPx },
+      uniforms: { uPx: G.U.uPx, uGold: { value: 0 } },
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -135,10 +149,11 @@
       ].join('\n'),
       // 中间一个很亮的小核，外面一圈柔和的黄绿色光晕
       fragmentShader: [
-        'varying float vA; varying float vT;',
+        'uniform float uGold; varying float vA; varying float vT;',
         'void main(){ vec2 q = gl_PointCoord - 0.5; float d2 = dot(q, q) * 4.0;',
         '  float core = exp(-d2 * 60.0), halo = exp(-d2 * 7.0) * 0.55;',
         '  vec3 hc = mix(vec3(0.62, 1.0, 0.32), vec3(0.95, 0.95, 0.45), vT);',
+        '  hc = mix(hc, mix(vec3(1.0, 0.78, 0.32), vec3(1.0, 0.92, 0.62), vT), uGold);',
         '  vec3 c = hc * halo + vec3(1.0, 1.0, 0.82) * core;',
         '  gl_FragColor = vec4(c * vA * smoothstep(1.0, 0.7, d2), 1.0); }'
       ].join('\n')
@@ -163,9 +178,11 @@
     rel = Math.atan2(Math.sin(rel), Math.cos(rel));
     const yaw = P.yaw + (Math.abs(rel) < 0.62 ? G.clamp(rel - Math.sign(rel) * 0.62, -0.35, 0.35) : 0);
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const D = 20, Hs = 4.2; // 离你 20 米，一个字母从上到下约 6 米，横跨大半个夜空（避开屏幕顶上的日期栏）
-    const cx = P.x + fx * D, cy = P.y + 3.4, cz = P.z + fz * D;
-    const T = textPoints('zjl happy', F.n), pts = T.pts;
+    // 平时：离你 20 米，一个字母从上到下约 6 米；圣诞节两行字，远一点、小一点，整块仍在日期栏下面
+    const xm = xmasOn(), D = xm ? 24 : 20, Hs = xm ? 2.15 : 4.2;
+    F.dot = xm ? 0.55 : 1; // 字小一点时，光点也小一点，免得糊成一片
+    const cx = P.x + fx * D, cy = P.y + (xm ? 2.5 : 3.4), cz = P.z + fz * D;
+    const T = textPoints(xm ? 'merry\nchristmas' : 'zjl happy', F.act), pts = T.pts;
     // 按从左到右的顺序派给萤火虫，起飞的先后也按这个顺序，字像是一笔一笔写出来的
     const order = pts.map((q, i) => i).sort((a, b) => pts[a][0] - pts[b][0]);
     const owner = [];
@@ -175,11 +192,11 @@
       f.from = f.p.clone();
       f.to = v3(cx + rx * q[0] * Hs, cy + q[1] * Hs, cz + rz * q[0] * Hs);
       f.mid = f.from.clone().lerp(f.to, 0.45).add(v3((Math.random() - 0.5) * 4, 3 + Math.random() * 3, (Math.random() - 0.5) * 4));
-      f.delay = (k / F.n) * 2.2 + Math.random() * 0.3;
+      f.delay = (k / F.act) * 2.2 + Math.random() * 0.3;
       f.dur = 3.2 + Math.random() * 0.8;
     });
     // 星座一样的连线：同一笔画上相邻的两只萤火虫之间一条柔和的光带
-    const pos = [], side = [], w = 0.085 * Hs;
+    const pos = [], side = [], w = (xm ? 0.06 : 0.085) * Hs;
     for (const [a, b] of T.segs) {
       const A = F.f[owner[a]].to, Bp = F.f[owner[b]].to;
       const dx = Bp.x - A.x, dy = Bp.y - A.y, dz = Bp.z - A.z, l = Math.hypot(dx, dy, dz) || 1;
@@ -194,14 +211,14 @@
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
     F.lines = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uA: { value: 0 } },
+      uniforms: { uA: { value: 0 }, uCol: { value: xm ? new THREE.Color(1.0, 0.86, 0.5) : new THREE.Color(0.75, 1.0, 0.45) } },
       transparent: true,
       depthWrite: false,
       depthTest: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       vertexShader: 'attribute float aSide; varying float vS; void main(){ vS = aSide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform float uA; varying float vS; void main(){ float k = exp(-vS * vS * 5.0); gl_FragColor = vec4(vec3(0.75, 1.0, 0.45) * k * uA, 1.0); }'
+      fragmentShader: 'uniform float uA; uniform vec3 uCol; varying float vS; void main(){ float k = exp(-vS * vS * 5.0); gl_FragColor = vec4(uCol * k * uA, 1.0); }'
     }));
     F.lines.frustumCulled = false;
     F.lines.renderOrder = 9;
@@ -209,7 +226,7 @@
     F.lines.layers.enable(1);
     F.pts.parent.add(F.lines);
     G.Audio.chime(3, 0.1);
-    G.UI.toast('萤火虫飞向夜空了……抬头看看');
+    G.UI.toast(xm ? '金色的萤火虫飞向夜空了……抬头看看' : '萤火虫飞向夜空了……抬头看看');
   }
 
   // 什么时候拼字：每次打开网页，第一次天黑透、你站在草原上（不在屋里、不在月亮上、没在看信或留言板）
@@ -230,7 +247,7 @@
     } else {
       F.textT += dt;
       // 字拼好以后停 8 秒，然后落下来，回到你身边
-      if (F.formed === undefined && F.f.every((f) => F.textT > f.delay + f.dur)) {
+      if (F.formed === undefined && F.f.slice(0, F.act).every((f) => F.textT > f.delay + f.dur)) {
         F.formed = F.textT;
         G.Audio.sfx('magic', 0.7);
       }
@@ -258,8 +275,23 @@
     let near = 0;
     cen.set(0, 0, 0);
     const text = F.state === 'text';
+    // 圣诞节多放出 60 只，颜色慢慢变成金色（拼字的时候不改数量）
+    if (!text) F.act = xmasOn() ? F.n : F.base;
+    const gold = F.pts.material.uniforms.uGold;
+    gold.value += ((xmasOn() ? 1 : 0) - gold.value) * Math.min(1, dt * 0.8);
     for (let i = 0; i < F.n; i++) {
       const f = F.f[i];
+      if (i >= F.act) {
+        // 没放出来的：藏着，位置跟着你，放出来时就在身边
+        f.p.set(ax + Math.cos(f.orb.a) * f.orb.r, ay + 0.6 + f.orb.h, az + Math.sin(f.orb.a) * f.orb.r);
+        f.v.set(0, 0, 0);
+        F.pos[i * 3] = f.p.x;
+        F.pos[i * 3 + 1] = f.p.y;
+        F.pos[i * 3 + 2] = f.p.z;
+        F.alpha[i] = 0;
+        F.size[i] = 0;
+        continue;
+      }
       // 闪光：大部分时候是微弱的光，隔一会儿“亮”一下
       const ph = t * f.rate * Math.PI * 2 + f.ph, flash = Math.pow(Math.max(0, Math.sin(ph)), 5), glow = 0.28 + 0.12 * Math.sin(ph * 0.37 + f.ph);
       let bright = glow + 0.8 * flash, size = 0.2 * f.size;
@@ -272,7 +304,7 @@
         f.v.set(0, 0, 0);
         if (u > 0) {
           bright = 0.6 + 0.45 * e + 0.15 * Math.sin(t * 3 + f.ph);
-          size = 0.2 * f.size + e * (1.5 + 0.3 * f.size);
+          size = 0.2 * f.size + e * (1.5 + 0.3 * f.size) * (F.dot || 1);
         }
       } else {
         // 散在你身边：慢慢绕着你转，一部分贴着草飞，把地面照亮
@@ -304,11 +336,11 @@
     const L = G.U.uLantern.value;
     if (near > 4) {
       cen.multiplyScalar(1 / near);
-      L.set(cen.x, cen.y - 0.3, cen.z, (0.05 + 1.0 * night) * Math.min(1, (near / F.n) * 1.3));
+      L.set(cen.x, cen.y - 0.3, cen.z, (0.05 + 1.0 * night) * Math.min(1, (near / F.base) * 1.3));
     } else L.w = 0;
     if (G.Moon && G.Moon.poolU) {
       const C = G.Moon.C, pu = G.Moon.poolU[13];
-      if (onMoon && near > 4) pu.set(cen.x - C.x, cen.z - C.z, 3.2, 0.55 * (near / F.n));
+      if (onMoon && near > 4) pu.set(cen.x - C.x, cen.z - C.z, 3.2, 0.55 * Math.min(1, near / F.base));
       else pu.w = 0;
     }
     const at = F.pts.geometry.attributes;

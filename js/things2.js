@@ -58,6 +58,9 @@
     g.scale.setScalar(0.001);
     scene.add(g);
     snowman.g = g;
+    snowman.cup = cup;
+    snowman.band = band;
+    T.snowman = snowman; // 圣诞节换成圣诞帽
     snowman.col = { x: sx, z: sz, r: 0.5, off: true };
     G.Colliders.circles.push(snowman.col);
     let idx = 0;

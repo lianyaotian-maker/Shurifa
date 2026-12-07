@@ -352,6 +352,19 @@
       notes: [[79, 0.75], [79, 0.25], [81, 1], [79, 1], [84, 1], [83, 2], [79, 0.75], [79, 0.25], [81, 1], [79, 1], [86, 1], [84, 2],
         [79, 0.75], [79, 0.25], [91, 1], [88, 1], [84, 1], [83, 1], [81, 2], [89, 0.75], [89, 0.25], [88, 1], [84, 1], [86, 1], [84, 3]],
       bass: [[0, 1], [48, 3], [55, 3], [55, 3], [48, 3], [48, 3], [53, 3], [55, 3], [48, 3]]
+    },
+    // 圣诞节：《铃儿响叮当》副歌（1857 年的老歌，早已是公有领域）
+    jingle: {
+      beat: 0.3,
+      gap: 1.0,
+      notes: [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4],
+        [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2],
+        [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4],
+        [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [79, 1], [79, 1], [77, 1], [74, 1], [72, 4]],
+      bass: [[48, 2], [55, 2], [48, 2], [55, 2], [48, 2], [55, 2], [48, 2], [55, 2],
+        [53, 2], [48, 2], [48, 2], [55, 2], [50, 2], [45, 2], [43, 2], [50, 2],
+        [48, 2], [55, 2], [48, 2], [55, 2], [48, 2], [55, 2], [48, 2], [55, 2],
+        [53, 2], [48, 2], [48, 2], [55, 2], [43, 2], [50, 2], [48, 4]]
     }
   };
   A.tuneLength = (name) => TUNES[name].notes.reduce((s, n) => s + n[1], 0) * TUNES[name].beat + 1.5;
@@ -950,7 +963,7 @@
     });
   };
   function scheduleTune(c, t0) {
-    const T = TUNES.bday, bus = { ctx: A.ctx, out: c.g, wet: c.g };
+    const T = TUNES[c.name], bus = { ctx: A.ctx, out: c.g, wet: c.g };
     let t = t0;
     for (const n of T.notes) {
       A.boxInto(bus, t, midi(n[0]), 0.22);
@@ -961,9 +974,11 @@
       if (n[0]) A.boxInto(bus, tb, midi(n[0] + 12), 0.1);
       tb += n[1] * T.beat;
     }
-    c.next = t + 2.2; // 唱完停一小会儿再从头开始
+    c.next = t + (T.gap || 2.2); // 唱完停一小会儿再从头开始
   }
-  A.playBirthday = function () {
+  // 八音盒音色的曲子：生日歌（idx -1）、铃儿响叮当（idx -2）
+  A.playBirthday = () => A.playTune('bday', -1);
+  A.playTune = function (name, idx) {
     if (!ready()) return;
     A.stopMusic();
     const g = A.ctx.createGain(), lp = A.ctx.createBiquadFilter();
@@ -975,13 +990,13 @@
     w.gain.value = 0.35;
     lp.connect(w);
     w.connect(A.bus.wet);
-    const c = (cur = { type: 'bday', idx: -1, g, lp });
+    const c = (cur = { type: 'tune', name, idx, g, lp });
     scheduleTune(c, now() + 0.05);
     if (A.onMusic) A.onMusic();
   };
   // 每帧由屋里调用：生日歌接着循环、按距离调音量
   A.tickMusic = function (dist, outside) {
-    if (!cur || cur.type !== 'bday' || !A.ctx) return;
+    if (!cur || cur.type !== 'tune' || !A.ctx) return;
     const t = A.ctx.currentTime;
     if (t > cur.next - 0.4) scheduleTune(cur, Math.max(cur.next, now()));
     cur.g.gain.setTargetAtTime(Math.max(0.05, Math.min(1, 1.8 / Math.max(dist, 0.9))), t, 0.25);
@@ -1077,6 +1092,14 @@
         A.bellInto(b, t, rnd(2900, 3300), 0.03 * vol, 0.35);
         A.bellInto(b, t + 0.05, rnd(3300, 3700), 0.02 * vol, 0.3);
         break;
+      case 'sleigh': { // 雪橇铃：远远的一串清脆的小铃铛，越来越近又越来越远
+        for (let i = 0; i < 46; i++) {
+          const tt = t + i * 0.085 + Math.random() * 0.03, env = Math.sin((i / 46) * Math.PI);
+          A.bellInto(b, tt, rnd(2600, 3400), 0.035 * vol * env, 0.25);
+          if (i % 2) A.bellInto(b, tt + 0.02, rnd(3600, 4300), 0.022 * vol * env, 0.2);
+        }
+        break;
+      }
       case 'pop':
         tone(b, t, 700, 300, 0.08, 0.14 * vol);
         break;
