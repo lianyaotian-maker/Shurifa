@@ -115,6 +115,16 @@
     return SEA.dayFromDate(new Date());
   }
   let targetDay = initialDay();
+  // 网址里带的日期只用这一次：从地址栏去掉，下次刷新就回到今天（不会一直停在那一天）
+  try {
+    const qs = new URLSearchParams(location.search);
+    if ((qs.has('date') || qs.has('day')) && !qs.has('test')) {
+      qs.delete('date');
+      qs.delete('day');
+      const q = qs.toString();
+      history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+    }
+  } catch (e) { /* 忽略 */ }
   let shownDay = targetDay;
   const slider = $('slider'), thumb = $('thumb'), label = $('dateLabel');
   function setDay(d, fromDrag) {
@@ -368,7 +378,7 @@
   function mbRender(err) {
     const np = G.Audio.nowPlaying(), items = [];
     if (B.on) items.push({ idx: -1, name: '生日快乐', note: '离得越远越小声' });
-    if (XM.on) items.push({ idx: -2, name: '铃儿响叮当', note: '离得越远越小声' });
+    if (XM.on) items.push({ idx: -3, name: '平安夜', note: '离得越远越小声' }, { idx: -2, name: '铃儿响叮当', note: '离得越远越小声' });
     G.Audio.songs.forEach((s, i) => items.push({ idx: i, name: s.name, note: mbSaved.has(i) ? '已存在手机里 · 点开就放' : '全草原都听得到' }));
     mbList.innerHTML = '';
     for (const it of items) {
@@ -382,6 +392,7 @@
         G.Audio.init();
         if (it.idx === -1) G.Audio.playBirthday();
         else if (it.idx === -2) G.Audio.playTune('jingle', -2);
+        else if (it.idx === -3) G.Audio.playTune('silent', -3);
         else G.Audio.playSong(it.idx);
         G.Audio.sfx('tick', 0.6);
       });
@@ -664,7 +675,7 @@
       // 5.21 那天：没在放歌时，默认放生日歌
       if (B.on && !G.Audio.nowPlaying()) G.Audio.playBirthday();
       // 圣诞节：默认放《铃儿响叮当》
-      if (XM.on && !G.Audio.nowPlaying()) G.Audio.playTune('jingle', -2);
+      if (XM.on && !G.Audio.nowPlaying()) G.Audio.playTune('silent', -3);
       mbEl.hidden = false;
       G.Player.enabled = false;
       G.Player.jx = G.Player.jy = 0;
@@ -872,6 +883,7 @@
     shownDay = ((shownDay % 365) + 365) % 365;
     const S = G.Night.blend(SEA.sample(shownDay));
     lastS = S;
+    if (XM.amt > 0) G.Xmas.tint(S, XM.amt); // 圣诞节的夜色
     applySeason(S);
     const hint = updateBirthday(dt);
     updateXmas(dt);

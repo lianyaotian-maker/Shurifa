@@ -95,26 +95,34 @@
   }
   // 一串灯：沿着点列每隔 step 放一个灯泡（带灯座的小玻璃泡）+ 发光点 + 电线
   const BULB = new THREE.SphereGeometry(1, 10, 8), SOCK = new THREE.CylinderGeometry(1, 1, 1, 8);
+  // path 可以是一条点列，也可以是好几条（合成一组，省绘制次数）
   function lightString(path, step, colors, parent, opts) {
     opts = opts || {};
-    const curve = new THREE.CatmullRomCurve3(path), len = curve.getLength(), n = Math.max(2, Math.floor(len / step));
-    const pos = [], cols = [], P = v3(0, 0, 0);
+    const paths = Array.isArray(path[0]) ? path : [path];
+    const curves = paths.map((p) => new THREE.CatmullRomCurve3(p));
+    const counts = curves.map((cv) => Math.max(2, Math.floor(cv.getLength() / step)));
+    const n = counts.reduce((a, b) => a + b, 0);
+    const pos = [], cols = [], P = v3(0, 0, 0), wires = [];
     const bulbs = new THREE.InstancedMesh(BULB, new THREE.MeshBasicMaterial({ color: 0xffffff }), n), socks = new THREE.InstancedMesh(SOCK, lam(0x1e3a22, 0.05), n);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = v3(1, 1, 1), c = new THREE.Color();
     const br = opts.bulb || 0.028;
-    for (let i = 0; i < n; i++) {
-      curve.getPointAt((i + 0.5) / n, P);
-      const col = colors[i % colors.length];
-      c.set(col);
-      pos.push(P.x, P.y - br * 1.2, P.z);
-      cols.push(c.r, c.g, c.b);
-      m4.compose(v3(P.x, P.y - br * 1.2, P.z), q, s.set(br * 0.8, br * 1.25, br * 0.8));
-      bulbs.setMatrixAt(i, m4);
-      bulbs.setColorAt(i, c.clone().lerp(new THREE.Color(1, 1, 1), 0.35));
-      m4.compose(v3(P.x, P.y - br * 0.05, P.z), q, s.set(br * 0.55, br * 0.6, br * 0.55));
-      socks.setMatrixAt(i, m4);
-    }
-    const wire = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getSpacedPoints(n * 3)), new THREE.LineBasicMaterial({ color: 0x1a2a1c }));
+    let k = 0;
+    curves.forEach((curve, ci) => {
+      for (let i = 0; i < counts[ci]; i++, k++) {
+        curve.getPointAt((i + 0.5) / counts[ci], P);
+        c.set(colors[k % colors.length]);
+        pos.push(P.x, P.y - br * 1.2, P.z);
+        cols.push(c.r, c.g, c.b);
+        m4.compose(v3(P.x, P.y - br * 1.2, P.z), q, s.set(br * 0.8, br * 1.25, br * 0.8));
+        bulbs.setMatrixAt(k, m4);
+        bulbs.setColorAt(k, c.clone().lerp(new THREE.Color(1, 1, 1), 0.35));
+        m4.compose(v3(P.x, P.y - br * 0.05, P.z), q, s.set(br * 0.55, br * 0.6, br * 0.55));
+        socks.setMatrixAt(k, m4);
+      }
+      const sp = curve.getSpacedPoints(counts[ci] * 3);
+      for (let i = 1; i < sp.length; i++) wires.push(sp[i - 1], sp[i]);
+    });
+    const wire = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wires), new THREE.LineBasicMaterial({ color: opts.wire || 0x1a2a1c }));
     parent.add(bulbs, socks, wire);
     parent.add(glowPts(pos, cols, opts.glow || 0.2));
     return { bulbs };
@@ -948,9 +956,13 @@
     }
   }
 
+  // 给 xmas2.js 用的小工具
+  X.h = { lam, phong, mesh, tube, glowPts, swag, lightString, stripes, bow, parts, lights };
+
   /* ================= 组装和每帧 ================= */
   X.build = function (scene) {
     X.scene = scene;
+    if (X.buildMore) X.buildMore(scene);
     buildTree(scene);
     buildHouse(scene);
     buildInterior(scene);
@@ -961,7 +973,7 @@
     X.tree.updateMatrixWorld(true);
     for (const p of parts) {
       p.obj.visible = false;
-      p.obj.scale.setScalar(0.001);
+      if (p.pop !== false) p.obj.scale.setScalar(0.001);
     }
     X.t = 0;
   };
@@ -973,7 +985,7 @@
     // 依次“长”出来：弹一下
     for (const p of parts) {
       p.obj.visible = show;
-      if (!show) continue;
+      if (!show || p.pop === false) continue;
       const k = G.clamp((X.t - p.delay) / 0.9, 0, 1) * a;
       const e = k < 1 ? 1 - Math.pow(1 - k, 3) * Math.cos(k * 8) : 1;
       p.obj.scale.setScalar(Math.max(0.001, e));
@@ -999,6 +1011,7 @@
     st.rays.scale.set(ss, ss, 1);
     for (const w of X.wishes) w.gl.material.opacity = (0.35 + 0.4 * G.U.uNight.value) * (0.8 + 0.2 * Math.sin(t * 2 + w.id));
     if (X.on && !wishTried && G.Board.ready() && Math.hypot(P.x - TREE.x, P.z - TREE.z) < 40) loadWishes();
+    if (X.updateMore) X.updateMore(dt, t, P);
     if (X.on) flySleigh(dt, t);
     else if (X.sleigh.t >= 0) {
       X.sleigh.t = -1;
