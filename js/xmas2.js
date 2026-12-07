@@ -363,9 +363,151 @@ void main(){
     B.pos.needsUpdate = true;
   }
 
+  /* ================= 梦幻的圣诞树：满树的小灯、光晕、从星星垂下来的灯帘、往上飘的光点 ================= */
+  const TREEFX = {};
+  function buildTreeGlow(scene) {
+    const T = X.TREE, tg = X.tree, gy = tg.position.y, P = v3(0, 0, 0), rnd = G.rng(77);
+    // 再绕两圈暖白的细灯串（和彩灯错开）
+    for (const [turns, off, cols, step, bulb] of [[9, 0.9, ['#fff1d6', '#ffe2b0'], 0.075, 0.014], [7.5, 2.4, ['#ffd27a', '#ffffff', '#ffb0c8'], 0.12, 0.018]]) {
+      const lp = [];
+      for (let i = 0; i <= 500; i++) {
+        const k = i / 500, y = 1.0 + k * 3.55, a = k * PI * 2 * turns + off;
+        let r = 0.1;
+        for (const Ti of X.TIERS) if (y >= Ti.edge - 0.05 && y <= Ti.top) r = Math.max(r, 0.08 + ((Ti.top - y) / (Ti.top - Ti.edge)) * (Ti.R - 0.08));
+        lp.push(v3(Math.cos(a) * (r * 0.97 + 0.02), y + 0.03 * Math.sin(a * 2), Math.sin(a) * (r * 0.97 + 0.02)));
+      }
+      H.lightString(lp, step, cols, tg, { bulb, glow: 0.17, wire: 0x16301c });
+    }
+    // 藏在树枝里面一闪一闪的小光点
+    const fp = [], fc = [];
+    const pal = [[1, 0.86, 0.6], [1, 0.95, 0.85], [1, 0.75, 0.5], [1, 0.7, 0.85], [0.8, 0.9, 1]];
+    for (let i = 0; i < 420; i++) {
+      const ti = Math.floor(rnd() * 8), a = rnd() * PI * 2;
+      X.treePoint(Math.min(7, ti), 0.35 + rnd() * 0.6, a, P);
+      fp.push(P.x * 0.96, P.y - 0.03, P.z * 0.96);
+      const c = pal[i % pal.length];
+      fc.push(c[0], c[1], c[2]);
+    }
+    tg.add(H.glowPts(fp, fc, 0.11));
+    // 从星星垂到地上的灯帘（像一顶发光的帐篷）
+    const top = X.TIERS[7].top + 0.05, strands = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * PI * 2 + 0.3, pts = [];
+      for (let k = 0; k <= 24; k++) {
+        const t = k / 24, r = 0.12 + t * 2.15 + Math.sin(t * PI) * 0.35;
+        pts.push(v3(Math.cos(a) * r, top - t * (top - 0.15) + Math.sin(t * PI) * 0.25, Math.sin(a) * r));
+      }
+      strands.push(pts);
+    }
+    H.lightString(strands, 0.16, ['#fff3dc', '#ffe0a8'], tg, { bulb: 0.016, glow: 0.18, wire: 0x2a2a22 });
+    // 光晕和雪地上的暖光
+    TREEFX.halo = G.glow(0xffcf8a, 9, 0);
+    TREEFX.halo.position.set(T.x, gy + 2.4, T.z);
+    TREEFX.halo2 = G.glow(0xffe8c0, 4.5, 0);
+    TREEFX.halo2.position.set(T.x, gy + 3.2, T.z);
+    scene.add(TREEFX.halo, TREEFX.halo2);
+    H.parts.push({ obj: TREEFX.halo, delay: 0, pop: false }, { obj: TREEFX.halo2, delay: 0, pop: false });
+    addPools(scene, [[T.x, gy, T.z, 8.5]], 0xffc070, 0.2);
+    // 往上飘的金色光点
+    const n = 70, sp = new Float32Array(n * 3), sc = [];
+    TREEFX.sp = [];
+    for (let i = 0; i < n; i++) {
+      TREEFX.sp.push({ a: rnd() * PI * 2, r: 0.6 + rnd() * 1.9, y: rnd() * 6, v: 0.25 + rnd() * 0.35, w: (rnd() - 0.5) * 0.6 });
+      sc.push(1, 0.85 + rnd() * 0.15, 0.55 + rnd() * 0.3);
+    }
+    TREEFX.spark = H.glowPts(Array.from(sp), sc, 0.13);
+    TREEFX.spark.material.uniforms.uTw.value = 1.2;
+    scene.add(TREEFX.spark);
+    H.parts.push({ obj: TREEFX.spark, delay: 0.5, pop: false });
+    TREEFX.base = v3(T.x, gy, T.z);
+  }
+  function updateTreeGlow(dt, t) {
+    const n = G.U.uNight.value * X.amt;
+    TREEFX.halo.material.opacity = 0.16 * n * (0.9 + 0.1 * Math.sin(t * 1.3));
+    TREEFX.halo2.material.opacity = 0.2 * n * (0.85 + 0.15 * Math.sin(t * 1.9 + 1));
+    const at = TREEFX.spark.geometry.attributes.position, b = TREEFX.base;
+    TREEFX.sp.forEach((s, i) => {
+      s.y += s.v * dt;
+      if (s.y > 6.2) s.y = 0.3;
+      s.a += s.w * dt;
+      const r = s.r * (1 - s.y / 8);
+      at.setXYZ(i, b.x + Math.cos(s.a) * r, b.y + s.y, b.z + Math.sin(s.a) * r);
+    });
+    at.needsUpdate = true;
+  }
+
+  /* ================= 草原上更多的小灯 ================= */
+  function buildMoreLights(scene) {
+    const g = new THREE.Group();
+    scene.add(g);
+    const warm = ['#ffd9a0', '#ffe9c4', '#ffcf8a'];
+    // 1) 小路两边：插在雪里的小木桩，桩和桩之间垂着一串灯
+    const sides = [[], []], stakes = [], pl = [];
+    for (let z = 29.5; z >= 5.2; z -= 1.5) {
+      const c = pathAt(z), side = v3(-c.dir.z, 0, c.dir.x);
+      [-1, 1].forEach((sd, k) => {
+        const x = c.x + side.x * sd * 1.05, zz = c.z + side.z * sd * 1.05, y = G.Field.height(x, zz) + 0.42;
+        const pts = sides[k];
+        if (pts.length) {
+          const prev = pts[pts.length - 1];
+          const sw = H.swag(prev, v3(x, y, zz), 0.09, 6);
+          sw.shift();
+          pts.push(...sw);
+        } else pts.push(v3(x, y, zz));
+        stakes.push([x, y, zz]);
+        if (Math.round(z * 2) % 6 === 0) pl.push([x, y - 0.42, zz, 1.6]);
+      });
+    }
+    H.lightString(sides, 0.14, warm, g, { bulb: 0.017, glow: 0.17, wire: 0x2a2a22 });
+    const sm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.025, 0.5, 6), H.lam(0x4a3426, 0.05), stakes.length), m4 = new THREE.Matrix4();
+    stakes.forEach((p, i) => sm.setMatrixAt(i, m4.makeTranslation(p[0], p[1] - 0.2, p[2])));
+    g.add(sm);
+    addPools(g, pl, 0xffc080, 0.22);
+    // 2) 小屋屋檐到圣诞树：三串垂下来的灯
+    const T = X.TREE, ty = G.Field.height(T.x, T.z);
+    const ga = [];
+    for (const [from, to, sag] of [[v3(3.7, 2.6, 3.28), v3(T.x - 0.35, ty + 3.6, T.z), 0.55], [v3(2.4, 2.6, 3.28), v3(T.x - 0.6, ty + 2.6, T.z - 0.2), 0.5], [v3(3.75, 2.6, 1.2), v3(T.x + 0.1, ty + 4.1, T.z - 0.2), 0.7]]) ga.push(H.swag(from, to, sag, 24));
+    H.lightString(ga, 0.14, ['#fff1d6', '#ffd27a', '#ffb0c8'], g, { bulb: 0.018, glow: 0.2, wire: 0x2a2a22 });
+    // 3) 附近光秃秃的树上：树干绕一圈灯，树冠里挂满小光点
+    const fp = [], fc = [], trunks = [], rnd = G.rng(9);
+    for (const t of G.Field.TREES) {
+      if (Math.hypot(t.x - 2, t.z - 10) > 26) continue;
+      const by = G.Field.height(t.x, t.z), s = t.s;
+      const pine = t.type === 'pine', oak = t.type === 'oak';
+      const cy = by + (oak ? 4.7 : 3.5) * s, cr = (oak ? 2.6 : 2.1) * s;
+      const n = pine ? 110 : 190;
+      for (let i = 0; i < n; i++) {
+        let x, y, z;
+        if (pine) {
+          const h = rnd(), r = (1 - h) * 1.7 * s * (0.8 + rnd() * 0.25), a = rnd() * PI * 2;
+          x = t.x + Math.cos(a) * r; y = by + (1.5 + h * 4.5) * s; z = t.z + Math.sin(a) * r;
+        } else {
+          const u = rnd() * 2 - 1, a = rnd() * PI * 2, rr = Math.sqrt(1 - u * u) * cr * (0.75 + rnd() * 0.3);
+          x = t.x + Math.cos(a) * rr; y = cy + u * cr * 0.7; z = t.z + Math.sin(a) * rr;
+        }
+        fp.push(x, y, z);
+        const c = rnd() < 0.8 ? [1, 0.88, 0.65] : [1, 0.75, 0.85];
+        fc.push(c[0], c[1], c[2]);
+      }
+      if (!pine) {
+        const sp = [];
+        for (let i = 0; i <= 60; i++) {
+          const k = i / 60, a = k * PI * 2 * 5;
+          sp.push(v3(t.x + Math.cos(a) * 0.3 * s, by + 0.4 + k * 2.6 * s, t.z + Math.sin(a) * 0.3 * s));
+        }
+        trunks.push(sp);
+      }
+    }
+    if (trunks.length) H.lightString(trunks, 0.13, warm, g, { bulb: 0.016, glow: 0.16 });
+    g.add(H.glowPts(fp, fc, 0.13));
+    H.parts.push({ obj: g, delay: 0.3, pop: false });
+  }
+
   /* ================= 组装和每帧 ================= */
   X.buildMore = function (scene) {
     H = X.h;
+    buildTreeGlow(scene);
+    buildMoreLights(scene);
     buildPath(scene);
     buildIcicles(scene);
     buildMistletoe(scene);
@@ -393,6 +535,7 @@ void main(){
     au.g.visible = amt > 0.01;
     au.g.position.set(P.x, 0, P.z);
     updateMistletoe(dt, P);
+    updateTreeGlow(dt, t);
     updateBokeh(dt, t, P);
     // 热可可冒热气（走近了才看得清）
     BENCH.steam = (BENCH.steam || 0) - dt;

@@ -293,6 +293,10 @@
   if (XM.real) {
     XM.on = true;
     XM.amt = 1;
+    // 圣诞节当天：一打开就是夜晚
+    G.Night.target = 1;
+    G.Night.t = 1;
+    syncDn();
     document.body.classList.add('xmas');
     document.querySelector('#start h1').textContent = '圣诞小屋';
     document.querySelector('#start .sub').textContent = '下雪的夜里，草原上的小木屋挂满了彩灯。';
@@ -303,24 +307,26 @@
     XM.hold = is ? XM.hold + dt : 0;
     if (!XM.on && is && XM.hold > 0.25) {
       XM.on = true;
+      // 拨到这一天：天也跟着黑下来；拨走时恢复原来的样子
+      XM.prevNight = G.Night.target;
+      G.Night.target = 1;
+      syncDn();
       celebrate();
       G.Audio.sfx('magic');
       toast('圣诞快乐！');
     }
-    if (XM.on && !is) XM.on = false;
+    if (XM.on && !is) {
+      XM.on = false;
+      if (XM.prevNight !== undefined) {
+        G.Night.target = XM.prevNight;
+        XM.prevNight = undefined;
+        syncDn();
+      }
+    }
     XM.amt += ((XM.on ? 1 : 0) - XM.amt) * Math.min(1, dt * (XM.on ? 0.9 : 1.4));
     if (XM.amt < 0.002) XM.amt = 0;
     G.Xmas.on = XM.on;
     G.Xmas.amt = XM.amt;
-    // 当天打开：走进草原 5 秒后天黑下来
-    if (XM.real && XM.on && XM.startAt >= 0 && !XM.nightDone && clock - XM.startAt > 5) {
-      XM.nightDone = true;
-      if (G.Night.target < 0.5) {
-        G.Night.target = 1;
-        syncDn();
-        toast('圣诞快乐！天黑了，彩灯都亮起来了');
-      }
-    }
   }
 
   /* ---------- 点一点 ---------- */

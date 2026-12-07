@@ -194,7 +194,8 @@
     tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     tg.setIndex(idx);
     tg.computeVertexNormals();
-    mesh(tg, G.lambert({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x050a06 }), 0, 0, 0, g);
+    X.treeMat = G.lambert({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x050a06 });
+    mesh(tg, X.treeMat, 0, 0, 0, g);
     // 枝梢的针叶簇：让轮廓毛茸茸的
     const tuftG = new THREE.ConeGeometry(0.022, 0.17, 4).translate(0, 0.085, 0);
     const tufts = [], snowB = [];
@@ -217,7 +218,8 @@
         }
       }
     });
-    const tm = new THREE.InstancedMesh(tuftG, lam(0x1f3f27, 0.04), tufts.length);
+    X.tuftMat = lam(0x1f3f27, 0.04);
+    const tm = new THREE.InstancedMesh(tuftG, X.tuftMat, tufts.length);
     tufts.forEach((mm, i) => tm.setMatrixAt(i, mm));
     g.add(tm);
     const sm = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), lam(0xeef1f8, 0.08), snowB.length);
@@ -237,7 +239,8 @@
       P.y -= r + 0.03;
       balls.push([P.clone(), r, COLS[i % COLS.length]]);
     }
-    const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), phong(0xffffff, 0.12, 90), n);
+    X.ballMat = phong(0xffffff, 0.12, 90);
+    const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), X.ballMat, n);
     const cm = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8), phong(0xd8b45a, 0.2, 60), n);
     balls.forEach(([p, r, c], i) => {
       bm.setMatrixAt(i, m4.compose(p, q.identity(), v3(r, r, r)));
@@ -318,6 +321,9 @@
     X.treeLine = 0;
     parts.push({ obj: g, delay: 0 });
     buildGifts(g, rnd);
+    // 树枝表面上的一点（树自己的坐标），给 xmas2.js 挂小灯用
+    X.treePoint = (ti, u, a, out) => tierPoint(TIERS[ti], u, a, out);
+    X.TIERS = TIERS;
     X.wishAnchor = (seed, out) => {
       const r2 = G.rng(seed), ti = 1 + Math.floor(r2() * 5), T = TIERS[ti], a = r2() * PI * 2;
       tierPoint(T, 0.92, a, out);
@@ -962,13 +968,13 @@
   /* ================= 组装和每帧 ================= */
   X.build = function (scene) {
     X.scene = scene;
-    if (X.buildMore) X.buildMore(scene);
     buildTree(scene);
     buildHouse(scene);
     buildInterior(scene);
     buildSnowmanHat();
     buildMoon();
     buildSleigh(scene);
+    if (X.buildMore) X.buildMore(scene);
     for (const p of parts) mergeStatic(p.obj, [X.star.g]);
     X.tree.updateMatrixWorld(true);
     for (const p of parts) {
@@ -1011,6 +1017,11 @@
     st.rays.scale.set(ss, ss, 1);
     for (const w of X.wishes) w.gl.material.opacity = (0.35 + 0.4 * G.U.uNight.value) * (0.8 + 0.2 * Math.sin(t * 2 + w.id));
     if (X.on && !wishTried && G.Board.ready() && Math.hypot(P.x - TREE.x, P.z - TREE.z) < 40) loadWishes();
+    // 夜里整棵树被自己的灯照亮：枝叶和彩球泛着暖光
+    const glow = a * G.U.uNight.value;
+    X.treeMat.emissive.setRGB(0.02 + 0.16 * glow, 0.035 + 0.17 * glow, 0.025 + 0.07 * glow);
+    X.tuftMat.emissive.setRGB(0.012 + 0.13 * glow, 0.025 + 0.15 * glow, 0.016 + 0.06 * glow);
+    X.ballMat.emissive.setRGB(0.12 + 0.3 * glow, 0.12 + 0.24 * glow, 0.12 + 0.16 * glow);
     if (X.updateMore) X.updateMore(dt, t, P);
     if (X.on) flySleigh(dt, t);
     else if (X.sleigh.t >= 0) {
