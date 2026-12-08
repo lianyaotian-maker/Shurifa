@@ -317,6 +317,7 @@
       G.Audio.sfx('magic', 0.6);
       G.Things.emit('star', v3(TREE.x, gy + 4.3, TREE.z), 14, { spread: 0.5, velRand: 0.8, vel: v3(0, 0.3, 0), size: 1.2 });
       G.UI.pop(TREE_LINES[X.treeLine++ % TREE_LINES.length], x, y);
+      setTimeout(() => G.UI.wish(), 700); // 再打开许愿的小卡片
     }, { enabled: () => X.amt > 0.5 && !(G.Moon && G.Moon.on) });
     X.treeLine = 0;
     parts.push({ obj: g, delay: 0 });
@@ -331,7 +332,7 @@
       return out.applyMatrix4(g.matrixWorld);
     };
   }
-  const TREE_LINES = ['圣诞快乐！', '树上挂了 84 个彩球，鸡柳数过', '顶上的星星是从月亮那边借来的', '树下有一份写给你的礼物', '彩灯是雪夜里最暖和的东西'];
+  const TREE_LINES = ['圣诞快乐！许个愿吧', '对着圣诞树许个愿吧', '顶上的星星会听见你的愿望', '树下有一份写给你的礼物，也许个愿吧'];
 
   /* ---------- 树下的礼物 ---------- */
   const GIFT_LINES = ['一盒圣诞限定火鸡面（加辣版）', '给鸡柳的猫条，嘘', '一条和雪人同款的红围巾', '一罐会发光的萤火虫零食', '一张写着“明年也一起看雪”的小卡片'];
@@ -886,6 +887,13 @@
   /* ================= 留言：这一天写的留言挂成发光的小球 ================= */
   X.wishes = [];
   let wishTried = false;
+  // 圣诞愿望：在许愿牌那里写的，留言里以 🎄 开头；12 月 25 日写的普通留言也算
+  X.WISH = '🎄';
+  const isWish = (r) => {
+    const b = (r.body || '').trim(), d = new Date(r.created_at);
+    return b && (b.startsWith(X.WISH) || (d.getMonth() === 11 && d.getDate() === 25));
+  };
+  const wishText = (b) => (b || '').replace(/^🎄\s*/, '');
   async function loadWishes() {
     wishTried = true;
     let rows = null;
@@ -899,29 +907,28 @@
       wishTried = false;
       return;
     }
-    const xmas = rows.filter((r) => {
-      const d = new Date(r.created_at);
-      return d.getMonth() === 11 && d.getDate() === 25 && (r.body || '').trim();
-    }).slice(0, 24);
-    const COLS = [0xffd27a, 0xff9ab8, 0x9ad8ff, 0xb8ffb0, 0xffffff];
-    const P = v3(0, 0, 0);
-    for (const r of xmas) {
-      if (X.wishes.some((w) => w.id === r.id)) continue;
-      X.wishAnchor(Number(r.id) * 31 + 7, P);
-      const c = COLS[X.wishes.length % COLS.length];
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), new THREE.MeshBasicMaterial({ color: c }));
-      orb.position.copy(P);
-      const gl = G.glow(c, 0.6, 0.6);
-      orb.add(gl);
-      X.scene.add(orb);
-      const e = G.Tap.add(orb, 6, (h, x, y) => {
-        G.Audio.sfx('heart', 0.8);
-        G.UI.pop((r.name || '无名的旅人') + '：' + r.body.slice(0, 40) + (r.body.length > 40 ? '…' : ''), x, y);
-      }, { enabled: () => X.amt > 0.5 && !(G.Moon && G.Moon.on) });
-      e.prio = true;
-      X.wishes.push({ id: r.id, orb, gl });
-    }
+    for (const r of rows.filter(isWish).slice(0, 60)) X.hangWish(r);
   }
+  const WCOLS = [0xffd27a, 0xff9ab8, 0x9ad8ff, 0xb8ffb0, 0xffffff];
+  // 把一个愿望挂到树上（from：从哪里飞过去）
+  X.hangWish = function (r, from) {
+    if (X.wishes.some((w) => w.id === r.id || (w.body === r.body && w.name === (r.name || null)))) return;
+    const P = X.wishAnchor(typeof r.id === 'number' ? r.id * 31 + 7 : Math.floor(Math.random() * 1e6), v3(0, 0, 0));
+    const c = WCOLS[X.wishes.length % WCOLS.length];
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshBasicMaterial({ color: c }));
+    orb.position.copy(from || P);
+    const gl = G.glow(c, 0.7, 0.6);
+    orb.add(gl);
+    X.scene.add(orb);
+    const text = wishText(r.body);
+    const e = G.Tap.add(orb, 6, (h, x, y) => {
+      G.Audio.sfx('heart', 0.8);
+      G.UI.pop((r.name || '无名的旅人') + ' 的愿望：' + text.slice(0, 40) + (text.length > 40 ? '…' : ''), x, y);
+    }, { enabled: () => X.amt > 0.5 && !(G.Moon && G.Moon.on) });
+    e.prio = true;
+    X.wishes.push({ id: r.id, body: r.body, name: r.name || null, orb, gl, to: P, from: from ? from.clone() : null, t: 0 });
+  };
+
 
   /* ---------- 合并：同一种材质的小零件合成一个网格，省绘制次数（手机上更流畅） ---------- */
   function mergeStatic(root, skip) {
@@ -1015,7 +1022,20 @@
     st.rays.material.rotation = t * 0.15;
     const ss = 1.9 + 0.15 * Math.sin(t * 1.3) + st.flash * 0.8;
     st.rays.scale.set(ss, ss, 1);
-    for (const w of X.wishes) w.gl.material.opacity = (0.35 + 0.4 * G.U.uNight.value) * (0.8 + 0.2 * Math.sin(t * 2 + w.id));
+    for (const w of X.wishes) {
+      w.gl.material.opacity = (0.35 + 0.4 * G.U.uNight.value) * (0.8 + 0.2 * Math.sin(t * 2 + (Number(w.id) || 0)));
+      // 刚许下的愿望：沿一道弧线飞到树上
+      if (w.from && w.t < 1) {
+        w.t = Math.min(1, w.t + dt / 2.2);
+        const k = w.t * w.t * (3 - 2 * w.t);
+        w.orb.position.lerpVectors(w.from, w.to, k);
+        w.orb.position.y += Math.sin(k * PI) * 1.6;
+        if (w.t >= 1) {
+          G.Audio.sfx('magic', 0.6);
+          G.Things.emit('star', w.to, 12, { spread: 0.2, velRand: 0.6, size: 1.1 });
+        }
+      }
+    }
     if (X.on && !wishTried && G.Board.ready() && Math.hypot(P.x - TREE.x, P.z - TREE.z) < 40) loadWishes();
     // 夜里整棵树被自己的灯照亮：枝叶和彩球泛着暖光
     const glow = a * G.U.uNight.value;

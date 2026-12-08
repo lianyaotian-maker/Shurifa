@@ -503,6 +503,33 @@ body.moon #datebar, body.moon #dn { visibility: hidden; }
 .gl-empty { grid-column: 1 / -1; grid-row: 1 / -1; align-self: center; margin: 0; padding: 0 20px; text-align: center; font-size: 15px; line-height: 1.7; color: #8a7a96; }
 .gl-nav { display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 14px; color: #8a7a96; }
 
+/* ---------- 圣诞许愿 ---------- */
+#wish {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  padding: 12px max(16px, var(--sar)) 12px max(16px, var(--sal));
+  background: rgba(10, 10, 30, 0.45); opacity: 0; transition: opacity 0.4s ease; touch-action: manipulation;
+}
+#wish.on { opacity: 1; }
+#wish .card {
+  position: relative; width: min(460px, 100%); max-height: 100%; overflow-y: auto; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 10px; padding: 22px 24px 18px; border-radius: 20px; text-align: center;
+  color: #fff6e6; background: radial-gradient(120% 90% at 50% 0%, #3a2a5e 0%, #1c1a3e 60%, #141230 100%);
+  box-shadow: 0 0 0 1px rgba(255, 220, 150, 0.35), 0 18px 50px rgba(5, 4, 20, 0.6), 0 0 40px rgba(255, 200, 120, 0.15);
+  transform: translateY(12px) scale(0.97); transition: transform 0.5s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+#wish.on .card { transform: none; }
+.ws-star { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: 34px; color: #ffd77a; text-shadow: 0 0 16px rgba(255, 210, 120, 0.9); }
+#wish b { font-size: 20px; letter-spacing: 0.18em; color: #ffe3a8; }
+.ws-sub { margin: 0; font-size: 13px; color: rgba(255, 240, 220, 0.75); }
+#wsText, #wsName { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 220, 150, 0.35); background: rgba(255, 255, 255, 0.08); color: #fff6e6; font: inherit; font-size: 16px; }
+#wsText { resize: none; line-height: 1.55; }
+#wsText::placeholder, #wsName::placeholder { color: rgba(255, 240, 220, 0.45); }
+.ws-foot { display: flex; align-items: center; gap: 10px; }
+#wsState { flex: 1; min-width: 0; font-size: 12px; text-align: left; color: #ffd9a0; }
+#wsClose, #wsSend { padding: 8px 16px; border-radius: 16px; border: 1px solid rgba(255, 220, 150, 0.45); background: transparent; color: #ffe3a8; font-size: 15px; letter-spacing: 0.08em; }
+#wsSend { background: linear-gradient(180deg, #e8b04a, #c98a2a); color: #2a1a08; border-color: #e8b04a; font-weight: 600; }
+#wsSend:disabled { opacity: 0.5; }
+
 /* ---------- 长椅上的信 ---------- */
 #letter {
   position: fixed;

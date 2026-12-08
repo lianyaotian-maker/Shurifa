@@ -503,11 +503,71 @@ void main(){
     H.parts.push({ obj: g, delay: 0.3, pop: false });
   }
 
+  /* ================= 许愿牌：圣诞树旁边一个小木架，挂着空白的许愿卡 ================= */
+  function buildWishStand(scene) {
+    const T = X.TREE, x = T.x - 2.05, z = T.z + 1.55, y = G.Field.height(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = -0.9; // 正面朝着小路
+    scene.add(g);
+    const { lam, mesh } = H;
+    const wood = lam(0x7a4e30, 0.1), dark = lam(0x4a3020, 0.06);
+    for (const sx of [-0.42, 0.42]) mesh(new THREE.BoxGeometry(0.07, 1.5, 0.07), wood, sx, 0.75, 0, g);
+    mesh(new THREE.BoxGeometry(1.0, 0.06, 0.08), wood, 0, 1.15, 0, g);
+    // 小屋檐，盖着雪
+    for (const sd of [-1, 1]) {
+      const r = mesh(new THREE.BoxGeometry(1.12, 0.03, 0.3), dark, 0, 1.58, sd * 0.12, g);
+      r.rotation.x = sd * 0.55;
+      const sn = mesh(new THREE.BoxGeometry(1.12, 0.03, 0.29), lam(0xf2f4fa, 0.15), 0, 1.605, sd * 0.125, g);
+      sn.rotation.x = sd * 0.55;
+    }
+    // 牌子：许愿
+    const sign = mesh(new THREE.PlaneGeometry(0.62, 0.22), G.lambert({ map: G.tex(G.canvas(256, 92, (c) => {
+      c.fillStyle = '#7a1c22';
+      c.fillRect(0, 0, 256, 92);
+      c.strokeStyle = '#e8c25a';
+      c.lineWidth = 5;
+      c.strokeRect(6, 6, 244, 80);
+      c.fillStyle = '#fbe9b8';
+      c.font = '700 46px "Kaiti SC","STKaiti","KaiTi",serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('许 愿', 128, 49);
+    })), emissive: 0x3a2a1a }), 0, 1.33, 0.045, g);
+    sign.renderOrder = 2;
+    // 横杆上挂着一排写满愿望的小卡片（红绳、木牌）
+    const cols = [0xfbf3e0, 0xffe3ea, 0xe6f2ff, 0xfff4c8];
+    for (let i = 0; i < 7; i++) {
+      const cx = -0.36 + i * 0.12, l = 0.05 + (i % 3) * 0.025;
+      mesh(new THREE.CylinderGeometry(0.003, 0.003, l, 3), lam(0xc0252f, 0.2), cx, 1.12 - l / 2, 0.03, g);
+      const tag = mesh(new THREE.BoxGeometry(0.07, 0.11, 0.006), lam(cols[i % 4], 0.25), cx, 1.12 - l - 0.055, 0.03, g);
+      tag.rotation.z = (i % 2 ? 1 : -1) * 0.08;
+    }
+    // 旁边一个装着空白卡片和笔的小木盒
+    mesh(new THREE.BoxGeometry(0.3, 0.14, 0.2), wood, 0, 0.07, 0.22, g);
+    mesh(new THREE.BoxGeometry(0.22, 0.03, 0.14), lam(0xfbf3e0, 0.3), 0, 0.15, 0.22, g);
+    const pen = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.18, 6), lam(0xc0252f, 0.2), 0.05, 0.17, 0.25, g);
+    pen.rotation.z = PI / 2.3;
+    // 小灯
+    const lp = [];
+    for (let i = 0; i <= 12; i++) lp.push(v3(-0.5 + i / 12, 1.47 - Math.sin((i / 12) * PI) * 0.06, 0.2));
+    H.lightString(lp, 0.08, ['#ffd9a0', '#ffe9c4'], g, { bulb: 0.014, glow: 0.14 });
+    G.Colliders.circles.push({ x, z, r: 0.5 });
+    const e = G.Tap.add(G.Tap.proxy(g, 0.6, 0, 1.0, 0), 6, () => G.UI.wish(), {
+      hint: (v) => v.set(x, y + 1.95, z),
+      hintDist: 12,
+      enabled: () => X.amt > 0.5 && !(G.Moon && G.Moon.on)
+    });
+    e.prio = true;
+    H.parts.push({ obj: g, delay: 0.8 });
+  }
+
   /* ================= 组装和每帧 ================= */
   X.buildMore = function (scene) {
     H = X.h;
     buildTreeGlow(scene);
     buildMoreLights(scene);
+    buildWishStand(scene);
     buildPath(scene);
     buildIcicles(scene);
     buildMistletoe(scene);

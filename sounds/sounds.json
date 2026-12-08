@@ -244,22 +244,22 @@
  "songs": [
   {
    "name": "安静",
-   "file": "song1.mp3"
+   "file": "song1.m4a"
   },
   {
    "name": "彩虹",
-   "file": "song2.mp3"
+   "file": "song2.m4a"
   },
   {
    "name": "稻香",
-   "file": "song3.mp3"
+   "file": "song3.m4a"
   },
   {
    "name": "讴歌",
-   "file": "song4.mp3"
+   "file": "song4.m4a"
   }
  ],
- "v": "202611261650",
+ "v": "202612080518",
  "bowl": {
   "file": "bowl_fullmoon.mp3",
   "seg": [

@@ -393,7 +393,7 @@
       b.className = 'mb-song' + (on ? (np.loading ? ' wait' : ' on') : '');
       b.innerHTML = '<span class="eq"><i></i><i></i><i></i></span><span></span><small></small>';
       b.children[1].textContent = it.name;
-      b.children[2].textContent = on && np.loading ? (np.progress > 0 && np.progress < 1 ? '下载中 ' + Math.round(np.progress * 100) + '%（下好就放）' : '准备中…') : it.note;
+      b.children[2].textContent = on && np.loading ? '缓冲中…马上就好' : it.note;
       b.addEventListener('click', () => {
         G.Audio.init();
         if (it.idx === -1) G.Audio.playBirthday();
@@ -405,7 +405,7 @@
       mbList.appendChild(b);
     }
     const cur = np && items.find((x) => x.idx === np.idx);
-    $('mbNow').textContent = err === 'error' ? '网络不太好，这首歌没下载下来，再点一下试试' : cur ? (np.loading ? '正在下载：' : '正在放：') + cur.name : '没有在放歌';
+    $('mbNow').textContent = err === 'error' ? '网络不太好，这首歌没连上，再点一下试试' : cur ? (np.loading ? '正在缓冲：' : '正在放：') + cur.name : '没有在放歌';
     // 刚下载完一首：更新“已存在手机里”
     if (np && np.type === 'song' && !np.loading && !mbSaved.has(np.idx)) mbCheckSaved();
     $('mbStop').disabled = !np;
@@ -661,8 +661,53 @@
     G.Player.enabled = true;
   }
   bdEl.addEventListener('click', (e) => { if (e.target === bdEl || e.target.id === 'bdClose') closeBd(); });
+  // 圣诞许愿：写好的愿望存进留言板（以 🎄 开头），在树上变成一颗发光的小球
+  const wsEl = $('wish'), wsText = $('wsText'), wsName = $('wsName'), wsState = $('wsState'), wsSend = $('wsSend');
+  let wsLast = 0;
+  function closeWish() {
+    wsEl.classList.remove('on');
+    setTimeout(() => { if (!wsEl.classList.contains('on')) wsEl.hidden = true; }, 400);
+    G.Player.enabled = true;
+  }
+  wsEl.addEventListener('click', (e) => { if (e.target === wsEl || e.target.id === 'wsClose') closeWish(); });
+  wsSend.addEventListener('click', async () => {
+    const body = wsText.value.trim().slice(0, 100), name = wsName.value.trim().slice(0, 20);
+    if (!body) { wsState.textContent = '先写下你的愿望吧'; return; }
+    if (Date.now() - wsLast < 10000) { wsState.textContent = '慢一点，过几秒再许下一个'; return; }
+    wsLast = Date.now();
+    wsSend.disabled = true;
+    wsState.textContent = '正在把愿望挂上去…';
+    store.set('grass-house-name', name);
+    const full = G.Xmas.WISH + ' ' + body;
+    let ok = true;
+    try {
+      await G.Board.send(name, full);
+    } catch (e) {
+      // 网络不好：先存在手机里，连上以后自动寄出；树上照样先挂上
+      ok = G.Board.queue(name, full);
+    }
+    wsSend.disabled = false;
+    if (!ok) { wsState.textContent = '网络不太好，没挂上去，过一会儿再试试（写的字还在）'; return; }
+    wsText.value = '';
+    wsState.textContent = '';
+    closeWish();
+    const P = G.Player;
+    G.Xmas.hangWish({ id: 'mine-' + Date.now(), name: name || null, body: full, created_at: new Date().toISOString() }, new THREE.Vector3(P.x, P.y - 0.3, P.z));
+    G.Audio.sfx('heart', 1.2);
+    toast('愿望挂到树上了，愿它成真 ✨');
+  });
   G.UI = {
     toast,
+    wish() {
+      if (!wsEl.hidden) return;
+      try { wsName.value = store.get('grass-house-name') || ''; } catch (e) { /* 忽略 */ }
+      wsState.textContent = '';
+      wsEl.hidden = false;
+      G.Player.enabled = false;
+      G.Player.jx = G.Player.jy = 0;
+      requestAnimationFrame(() => wsEl.classList.add('on'));
+      G.Audio.sfx('heart', 0.6);
+    },
     board() {
       // 画面比较窄（竖着、小屏）时上下排，宽的时候左右分栏
       bdEl.classList.toggle('narrow', G.view.w < 640);

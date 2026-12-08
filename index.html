@@ -97,6 +97,16 @@
     </div>
   </div>
 </div>
+<div id="wish" hidden role="dialog" aria-label="许一个圣诞愿望">
+  <div class="card">
+    <div class="ws-star" aria-hidden="true">★</div>
+    <b>许一个圣诞愿望</b>
+    <p class="ws-sub">写下来，它会变成一颗发光的小球，挂在圣诞树上</p>
+    <textarea id="wsText" maxlength="100" rows="3" placeholder="我希望……"></textarea>
+    <input id="wsName" maxlength="20" placeholder="署名（可以不写）" autocomplete="off">
+    <div class="ws-foot"><span id="wsState" aria-live="polite"></span><button id="wsClose" type="button">先不了</button><button id="wsSend" type="button">挂到树上</button></div>
+  </div>
+</div>
 <div id="toast" aria-live="polite"></div>
 <div id="moonfade" aria-hidden="true"></div>
 <div id="letter" hidden role="dialog" aria-label="一封信">

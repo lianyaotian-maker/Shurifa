@@ -419,7 +419,7 @@
     if (A.bus) A.bus.out.gain.setTargetAtTime(busGain(), A.ctx.currentTime, on ? 0.08 : 0.4);
     // 八音盒里的歌：能调音量就调小；iPhone 上调不了音量，就先暂停，语音放完再接着放
     const c = cur;
-    if (!c || c.type !== 'song' || !c.url) return;
+    if (!c || c.type !== 'song' || !c.src) return;
     c.el.volume = on ? 0.25 : 1;
     if (on && c.el.volume > 0.9 && !c.el.paused) {
       c.hold = c.ducked = true;
@@ -766,9 +766,9 @@
     }
   };
   /* ---------- 八音盒 ----------
-     你的歌：先把整首歌下载到手机里再放，所以放的过程中网络再差也不会断：
-       - 下载时显示百分比；网断了会从断的地方接着下，卡住 15 秒没动静就重连
-       - 下好的歌存进手机的缓存，下次点开不用等
+     你的歌：边下边放（从网站和 jsDelivr 镜像里挑快的那个），整首缓冲好以后悄悄存进手机，下次点开直接放：
+       - 卡住 6 秒就从卡住的地方重新连上；老是卡就在后台把整首下下来（能断点续传）再接着放
+       - 歌是 56 kbps 的 AAC，文件头在最前面，下到一点点就能开始放
        - 用一个固定的播放器单曲循环（不经过 Web Audio，iPhone 上更稳）；被来电、锁屏、切走打断以后，
          回到网页或者点一下屏幕就接着放。只有回到八音盒点“停止”才会停
      生日歌：八音盒音色，循环，离得越远越小声，出了屋会变闷。 */
@@ -807,17 +807,17 @@
     return out;
   };
 
-  // 下载一首歌：先看缓存；没有就下载，断了用 Range 从断点接着下
-  async function fetchSong(url, onProg, signal) {
+  // 下载一首歌存进手机：先看缓存；没有就下载，断了用 Range 从断点接着下。url 是从哪里下，key 是存在缓存里的名字
+  async function fetchSong(url, key, onProg, signal, mode) {
     try {
-      const hit = await (await caches.open(SONG_CACHE)).match(url);
+      const hit = await (await caches.open(SONG_CACHE)).match(key);
       if (hit) {
         onProg(1);
         return await hit.blob();
       }
     } catch (e) { /* 没有缓存功能 */ }
     const parts = [];
-    let got = 0, total = 0, tries = 0, type = /\.m4a$/i.test(url) ? 'audio/mp4' : 'audio/mpeg';
+    let got = 0, total = 0, tries = 0, type = /\.m4a/i.test(url) ? 'audio/mp4' : 'audio/mpeg';
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (;;) {
       if (signal.aborted) throw new Error('abort');
@@ -826,21 +826,20 @@
       let idle = 0;
       const dog = setInterval(() => { if (++idle >= 15) ctl.abort(); }, 1000); // 15 秒没收到数据就重连
       try {
-        const r = await fetch(url, { signal: ctl.signal, cache: got ? 'no-store' : 'default', headers: got ? { Range: 'bytes=' + got + '-' } : {} });
+        const r = await fetch(url, { signal: ctl.signal, cache: got ? 'no-store' : mode || 'default', headers: got ? { Range: 'bytes=' + got + '-' } : {} });
         if (!r.ok) {
           const e = new Error('song ' + r.status);
           e.fatal = r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429; // 文件不存在之类：不用再试
           throw e;
         }
         if (got && r.status !== 206) {
-          // 服务器不支持接着下：从头再来
           parts.length = 0;
           got = 0;
         }
         const cr = (r.headers.get('content-range') || '').match(/\/(\d+)$/), cl = Number(r.headers.get('content-length')) || 0;
         if (cr) total = Number(cr[1]);
         else if (!got && cl) total = cl;
-        type = r.headers.get('content-type') || type;
+        if (/^audio\//.test(r.headers.get('content-type') || '')) type = r.headers.get('content-type');
         if (r.body && r.body.getReader) {
           const rd = r.body.getReader();
           for (;;) {
@@ -868,12 +867,47 @@
       }
     }
     const blob = new Blob(parts, { type });
-    try { await (await caches.open(SONG_CACHE)).put(url, new Response(blob, { headers: { 'Content-Type': type } })); } catch (e) { /* 存不下也能放 */ }
+    try { await (await caches.open(SONG_CACHE)).put(key, new Response(blob, { headers: { 'Content-Type': type } })); } catch (e) { /* 存不下也能放 */ }
     onProg(1);
     return blob;
   }
+  async function cachedSong(key) {
+    try {
+      const hit = await (await caches.open(SONG_CACHE)).match(key);
+      return hit ? await hit.blob() : null;
+    } catch (e) {
+      return null;
+    }
+  }
 
-  // 一个固定的播放器：在点歌的那一下先“解锁”它（iPhone 只允许在点击时开始播放，下载完再放就不算点击了）
+  /* 从哪里下歌：网站本身（GitHub Pages，在国内常常很慢），或者 jsDelivr 的镜像（国内一般快很多）。
+     第一次点歌时两边各要一小块，谁先回来就用谁；这次打开网页之内都记着 */
+  const MIRROR = 'https://cdn.jsdelivr.net/gh/lianyaotian-maker/Shurifa@main/sounds/';
+  let hostP = null;
+  function pickHost(file) {
+    if (!hostP) {
+      hostP = new Promise((resolve) => {
+        const local = A.songURL(file), mirror = MIRROR + file;
+        let left = 2, done = false;
+        const fin = (h) => { if (!done) { done = true; resolve(h); } };
+        const probe = (h, url) => {
+          const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
+          // 收到回应的第一块数据就算赢，然后马上取消，不占带宽
+          fetch(url, { headers: { Range: 'bytes=0-16383' }, signal: ctl.signal, cache: 'no-store' })
+            .then((r) => (r.ok && r.body ? r.body.getReader().read() : Promise.reject(new Error('probe'))))
+            .then(() => { fin(h); ctl.abort(); })
+            .catch(() => { if (--left === 0) fin('local'); })
+            .finally(() => clearTimeout(to));
+        };
+        probe('mirror', mirror);
+        probe('local', local);
+      });
+    }
+    return hostP;
+  }
+  const hostURL = (h, file) => (h === 'mirror' ? MIRROR + file : A.songURL(file));
+
+  // 一个固定的播放器：在点歌的那一下先“解锁”它（iPhone 只允许在点击时开始播放）
   let songEl = null, silent = null;
   function silentURL() {
     if (!silent) {
@@ -886,22 +920,65 @@
     }
     return silent;
   }
+  const isSong = (c) => c && c.type === 'song' && c.src;
   function songPlayer() {
     if (songEl) return songEl;
     const el = (songEl = new Audio());
     el.setAttribute('playsinline', '');
     el.preload = 'auto';
     // 不是我们自己暂停的（来电、别的 App 放声音等）：记下来，回到网页或点一下屏幕时接着放
-    el.addEventListener('pause', () => { if (cur && cur.type === 'song' && cur.el === el && cur.url && !cur.hold && !el.ended) cur.interrupted = true; });
-    el.addEventListener('playing', () => { if (cur && cur.el === el) cur.interrupted = false; });
-    el.addEventListener('error', () => {
+    el.addEventListener('pause', () => { if (isSong(cur) && cur.el === el && !cur.hold && !el.ended) cur.interrupted = true; });
+    el.addEventListener('playing', () => {
       const c = cur;
-      if (!c || c.type !== 'song' || !c.url || c.retried) return;
-      c.retried = true; // 本地文件也出错：重新载入一次
-      el.src = c.url;
-      el.play().catch(() => { c.interrupted = true; });
+      // 解锁用的那一小段静音也会触发 playing，不算
+      if (!c || c.el !== el || c.type !== 'song' || !c.src || el.src === silent) return;
+      c.interrupted = false;
+      c.stallAt = 0;
+      if (c.loading) {
+        c.loading = false;
+        songMsg();
+      }
+    });
+    // 卡住了：等一会儿还不动就重新连上（从卡住的地方接着放）
+    const stall = () => { if (isSong(cur) && cur.el === el && !cur.stallAt) cur.stallAt = performance.now(); };
+    el.addEventListener('waiting', stall);
+    el.addEventListener('stalled', stall);
+    el.addEventListener('error', () => { if (isSong(cur) && cur.el === el) recover(cur, true); });
+    // 整首都缓冲好了：悄悄存进手机，下次点开不用等
+    el.addEventListener('progress', () => {
+      const c = cur;
+      if (!isSong(c) || c.el !== el || c.saving || c.full || !el.duration || !el.buffered.length) return;
+      if (el.buffered.end(el.buffered.length - 1) >= el.duration - 0.5) save(c, 'force-cache');
     });
     return el;
+  }
+  function save(c, mode) {
+    if (c.saving || c.full) return;
+    c.saving = true;
+    fetchSong(c.src, c.key, (p) => { c.progress = p; }, c.ctl.signal, mode).then((blob) => {
+      if (cur !== c) return;
+      c.full = URL.createObjectURL(blob);
+      songMsg();
+    }).catch(() => { c.saving = false; });
+  }
+  // 重新连上：手机里已经有整首了就换成它，否则重新载入网络地址，从刚才的位置接着放
+  function recover(c, err) {
+    const el = c.el, t = el.currentTime || 0;
+    c.tries = (c.tries || 0) + 1;
+    if (!c.full && c.tries > 6) {
+      cur = null;
+      songMsg('error');
+      return;
+    }
+    if (!c.full) save(c, 'no-store'); // 网络老是卡：后台把整首下下来（能接着下）
+    c.stallAt = 0;
+    el.src = c.full || c.src + (c.src.includes('?') ? '&' : '?') + 'r=' + c.tries;
+    const go = () => {
+      try { if (t > 0.5) el.currentTime = t; } catch (e) { /* 忽略 */ }
+      el.play().catch(() => { c.interrupted = true; });
+    };
+    if (el.readyState >= 1) go();
+    else el.addEventListener('loadedmetadata', go, { once: true });
   }
   function unlockPlayer(el) {
     el.loop = false;
@@ -912,11 +989,16 @@
   // 被打断后接着放（点屏幕、回到网页时调用）
   function resumeSong() {
     const c = cur;
-    if (!c || c.type !== 'song' || !c.url || c.hold || !c.el.paused) return;
+    if (!isSong(c) || c.hold || !c.el.paused) return;
     c.el.play().then(() => { c.interrupted = false; }).catch(() => {});
   }
   A.resumeSong = resumeSong;
   A.songPlayer = () => songEl;
+  // 每秒检查一下：卡住超过 6 秒就重连
+  setInterval(() => {
+    const c = cur;
+    if (isSong(c) && c.stallAt && !c.hold && performance.now() - c.stallAt > 6000) recover(c, false);
+  }, 1000);
 
   A.stopMusic = function () {
     if (!cur) return;
@@ -929,7 +1011,7 @@
       c.el.pause();
       c.el.removeAttribute('src');
       c.el.load();
-      if (c.url) setTimeout(() => URL.revokeObjectURL(c.url), 1000);
+      for (const u of [c.full, c.blob]) if (u) setTimeout(() => URL.revokeObjectURL(u), 1000);
     } else {
       const t = A.ctx ? A.ctx.currentTime : 0;
       c.g.gain.setTargetAtTime(0, t, 0.08);
@@ -937,44 +1019,31 @@
     }
     songMsg();
   };
-  A.playSong = function (idx) {
+  A.playSong = async function (idx) {
     A.init();
     A.stopMusic();
     const song = A.songs[idx];
     if (!song) return;
     const el = songPlayer();
     unlockPlayer(el);
-    const c = (cur = { type: 'song', idx, el, loading: true, progress: 0, ctl: new AbortController() });
-    let lastP = -1;
+    const key = A.songURL(song.file);
+    const c = (cur = { type: 'song', idx, el, key, loading: true, progress: 0, ctl: new AbortController() });
     songMsg();
-    fetchSong(A.songURL(song.file), (p) => {
+    // 手机里存过：直接放
+    const blob = await cachedSong(key);
+    if (cur !== c) return;
+    if (blob) {
+      c.blob = c.full = URL.createObjectURL(blob);
+      c.src = c.full;
+    } else {
+      c.src = hostURL(await pickHost(song.file), song.file);
       if (cur !== c) return;
-      c.progress = p;
-      if (p - lastP >= 0.03 || p === 1) {
-        lastP = p;
-        songMsg();
-      }
-    }, c.ctl.signal).then(async (blob) => {
-      if (cur !== c) return;
-      c.url = URL.createObjectURL(blob);
-      el.src = c.url;
-      el.loop = true;
-      el.muted = !A.on;
-      el.volume = duckK < 1 ? 0.25 : 1;
-      try {
-        await el.play();
-      } catch (e) {
-        // 播放被浏览器拦住了（很少见）：下好了，点一下屏幕就开始
-        c.interrupted = true;
-      }
-      if (cur !== c) return;
-      c.loading = false;
-      songMsg();
-    }).catch(() => {
-      if (cur !== c) return;
-      cur = null;
-      songMsg('error');
-    });
+    }
+    el.src = c.src;
+    el.loop = true;
+    el.muted = !A.on;
+    el.volume = duckK < 1 ? 0.25 : 1;
+    el.play().catch(() => { c.interrupted = true; });
   };
   function scheduleTune(c, t0) {
     const T = TUNES[c.name], bus = { ctx: A.ctx, out: c.g, wet: c.g };
@@ -1126,7 +1195,7 @@
   }, true);
   document.addEventListener('visibilitychange', () => {
     // 切到后台：声音都停下；回来时接着放（八音盒的歌也是）
-    const c = cur && cur.type === 'song' && cur.url ? cur : null;
+    const c = cur && cur.type === 'song' && cur.src ? cur : null;
     if (document.hidden) {
       if (c && !c.el.paused) {
         c.hold = c.bg = true;
